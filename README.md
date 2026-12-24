@@ -1,0 +1,139 @@
+# CalmDo
+
+CalmDo is a calm, ADHD-friendly to-do web app with user accounts. It has lists, tasks with coloured tags, a one-task-at-a-time Focus mode, browser voice input, and reminders that pop up while the app is open.
+
+## What was built
+
+- **Accounts:** sign up, log in and log out with email and password via Better Auth. Sessions live in secure cookies and survive refresh until logout or expiry. Signed-out visitors are redirected to `/login`. Clear messages cover empty fields, wrong credentials, duplicate accounts and rate limiting.
+- **Lists:** create, rename and delete lists (with confirmation). A user only ever sees their own lists; another user's list returns "Not found". Each list shows its open-task count.
+- **Items:** add, edit, delete, mark done and not done. Done items are struck through and moved to the bottom. Each task has a tag: **Urgent** (red), **Today** (yellow) or **Later** (green) — the word is always shown with the colour.
+- **Focus mode:** shows one open task from all lists in large text with **Done** and **Skip for now**. Ordering is: never-skipped first, then oldest skip; then red, yellow, green; then earliest reminder; then oldest item.
+- **Voice add:** browser speech recognition (`en-NG`) puts words into the task input for review and never auto-saves. The button is hidden when speech recognition is unsupported.
+- **Reminders:** while the app is open, it checks every 5 seconds across all lists, shows a pop-up, tries to speak the task, then sets `reminded_at`. Missed reminders are shown on the next visit. Changing `remind_at` clears `reminded_at`. Times are stored in UTC and displayed in local time. Reminders are open-task only, and the pop-up works even if speech is blocked.
+- **Design:** off-white background, dark text, one dark blue for buttons, red/yellow/green reserved for tags. 18px base text, at least 44px touch targets, visible focus outlines, labelled controls, loading/empty/error states, and retry-friendly forms that keep typed text on failure.
+- **Tests:** ownership, signed-out actions, validation, cascade deletion, focus ordering, reminder state, and action flows.
+
+## Honest limitations
+
+- **Reminders only fire while the app is open in a browser tab.** They do not fire when the app is closed or when no CalmDo tab is open; missed reminders appear the next time the app is opened. There are no push notifications, emails or service workers.
+- **Voice input depends on the browser.** It uses the Web Speech API (`en-NG`) where available and is hidden otherwise. Speech recognition may use the browser vendor's online service.
+- **Spoken reminder audio may be blocked** until the user has interacted with the page. The pop-up is the source of truth and works without sound.
+- **No email verification or password reset** in this challenge build, as scoped.
+
+## Stack and hosting
+
+- Next.js 16 (App Router) with TypeScript and React 19
+- PostgreSQL on Neon
+- Drizzle ORM and Drizzle migrations (`drizzle/` committed)
+- Better Auth (email and password, database-backed rate limiting)
+- Zod for input validation
+- Plain CSS global variables plus CSS Modules
+- Vitest for tests, GitHub Actions for CI
+- Vercel for hosting
+
+## Local setup from a fresh clone
+
+Prerequisites: Node.js 22+, PostgreSQL (local or a Neon connection string), npm.
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Create local environment files. Copy `.env.example` to `.env` (or `.env.local`) and fill in:
+
+   ```bash
+   DATABASE_URL=postgres://USER:PASSWORD@HOST:PORT/DATABASE
+   TEST_DATABASE_URL=postgres://USER:PASSWORD@HOST:PORT/TEST_DATABASE
+   BETTER_AUTH_SECRET=<at least 32 random characters>
+   BETTER_AUTH_URL=http://localhost:3000
+   SEED_EMAIL=judge@example.com
+   SEED_PASSWORD=<at least 8 characters>
+   ```
+
+   `DATABASE_URL` is your development database. `TEST_DATABASE_URL` is a separate test database; tests only ever use `TEST_DATABASE_URL`. Do not commit `.env*` files (only `.env.example` is tracked).
+
+   Generate a secret with `openssl rand -hex 32` or `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+
+3. Apply migrations to development and test databases:
+
+   ```bash
+   npm run db:migrate
+   DATABASE_URL="$TEST_DATABASE_URL" npm run db:migrate
+   ```
+
+4. Seed the judges' account (safe to run twice; it will not create duplicate users, lists or items):
+
+   ```bash
+   npm run db:seed
+   ```
+
+5. Start the app:
+
+   ```bash
+   npm run dev
+   ```
+
+   Open <http://localhost:3000>. You will be redirected to `/login`.
+
+6. Run the checks:
+
+   ```bash
+   npm run lint
+   npm run typecheck
+   npm test
+   npm run build
+   ```
+
+   `npm test` requires `TEST_DATABASE_URL` and a migrated test database. It never uses `DATABASE_URL` or production.
+
+Useful scripts:
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Start Next.js in development |
+| `npm run build` / `npm start` | Production build and serve |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | TypeScript check |
+| `npm test` | Vitest suite against `TEST_DATABASE_URL` |
+| `npm run db:generate` | Generate Drizzle migrations from schema |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+| `npm run db:seed` | Create/update the judges' demo account and list |
+
+## Database and migrations
+
+Better Auth owns its tables (`user`, `session`, `account`, `verification`, `rate_limit`) and they were generated with the Better Auth CLI. CalmDo adds `lists` and `items` in `src/server/db/schema.ts`; `items.list_id` and `lists.user_id` cascade on delete, and both `lists.user_id` and `items.list_id` are indexed.
+
+Apply migrations to production as a deliberate step **before** releasing code that depends on them:
+
+```bash
+DATABASE_URL="<production url>" npm run db:migrate
+```
+
+## Security model
+
+- Every data function takes the user ID from the server session, never from the client. Every read and write checks ownership; item access is checked through the parent list.
+- Another user's list or item returns **Not found**.
+- Server actions are public endpoints: each checks the session first, then validates input with Zod.
+- `src/proxy.ts` (Next.js 16 proxy) only redirects based on a session cookie for convenience; it is not the security boundary. The app layout, pages, data layer and actions enforce access.
+- Better Auth handles password hashing, sessions, cookies and CSRF protection. Auth rate limiting is enabled with database storage (`rate_limit` table) and custom rules for sign-in/sign-up.
+- No `dangerouslySetInnerHTML` is used; React escapes user text.
+
+## Deployment (Vercel + Neon)
+
+1. Create a Neon project with separate dev, test and production databases/branches.
+2. Create a Vercel project linked to the GitHub repository.
+3. Add the environment variables from `.env.example` in Vercel, with the production Neon URL as `DATABASE_URL` and the public HTTPS URL as `BETTER_AUTH_URL`.
+4. Run `DATABASE_URL="<production url>" npm run db:migrate` against production before deploying the code that needs the schema.
+5. Deploy, then run the seed locally against production if the judges' account should exist there (`DATABASE_URL="<production url>" npm run db:seed`).
+
+CI (`.github/workflows/ci.yml`) runs migrations, lint, typecheck, tests and build against a PostgreSQL service container.
+
+## Known issues
+
+- Reminders require an open app tab; closing the app stops checks. Missed reminders show on the next visit.
+- Browser speech recognition availability and accuracy vary by browser and may require microphone permission and network access.
+- Browser speech synthesis can be blocked until the user interacts with the page; the reminder pop-up still appears.
+- The seed script does not change the password of an already-existing seed account. Delete or update that user if you rotate `SEED_PASSWORD` after the first seed.
+- No dark mode, drag-to-reorder, sharing, password reset or list filters (stretch goals not included).
