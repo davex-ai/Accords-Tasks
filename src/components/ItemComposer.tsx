@@ -14,6 +14,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState<ItemTag>("yellow");
+  const [energy, setEnergy] = useState<"" | "low" | "medium" | "high">("");
   const [dueDate, setDueDate] = useState("");
   const [remindLocal, setRemindLocal] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -65,6 +66,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
         listId,
         title: parsedTitle.data,
         tag: parsedTag.data,
+        energy: energy || null,
         dueDate: trimmedDue || null,
         remindAt,
       });
@@ -75,6 +77,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
       }
       setTitle("");
       setTag("yellow");
+      setEnergy("");
       setDueDate("");
       setRemindLocal("");
       router.refresh();
@@ -144,6 +147,23 @@ export default function ItemComposer({ listId }: { listId: string }) {
               {fieldErrors.tag}
             </p>
           )}
+        </div>
+
+        <div className={`${styles.field} ${styles.fieldGrow}`}>
+          <label className={styles.label} htmlFor={`new-item-energy-${listId}`}>
+            Energy (optional)
+          </label>
+          <select
+            id={`new-item-energy-${listId}`}
+            className={styles.select}
+            value={energy}
+            onChange={(event) => setEnergy(event.target.value as "" | "low" | "medium" | "high")}
+          >
+            <option value="">Any</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
         </div>
 
         <div className={`${styles.field} ${styles.fieldGrow}`}>

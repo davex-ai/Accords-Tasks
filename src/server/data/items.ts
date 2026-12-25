@@ -4,11 +4,14 @@ import {
   completions,
   items,
   lists,
+  type ItemEnergy,
   type ItemRow,
   type ItemTag,
 } from "@/server/db/schema";
 import { isUuid } from "@/lib/ids";
+import { todayLocalDate } from "@/lib/dates";
 import { sortFocusTasks } from "@/lib/task-order";
+import { getFirstOpenStep } from "@/server/data/steps";
 
 export type ReminderItem = {
   id: string;
@@ -17,6 +20,8 @@ export type ReminderItem = {
   title: string;
   tag: ItemTag;
   remindAt: Date;
+  leaveAt: Date | null;
+  travelMinutes: number | null;
 };
 
 export type FocusTask = {
@@ -25,9 +30,11 @@ export type FocusTask = {
   listName: string;
   title: string;
   tag: ItemTag;
+  energy: ItemEnergy | null;
   remindAt: Date | null;
   skippedAt: Date | null;
   createdAt: Date;
+  firstStep: { id: string; title: string } | null;
 };
 
 type OwnedItemOptions = {
@@ -92,8 +99,13 @@ export async function createItem(
   input: {
     title: string;
     tag?: ItemTag;
+    energy?: ItemEnergy | null;
     dueDate?: string | null;
     remindAt?: Date | null;
+    remindedAt?: Date | null;
+    leaveAt?: Date | null;
+    travelMinutes?: number | null;
+    guessMinutes?: number | null;
   },
 ): Promise<ItemRow | null> {
   if (!(await ownsList(userId, listId))) return null;
@@ -104,8 +116,12 @@ export async function createItem(
       listId,
       title: input.title,
       tag: input.tag ?? "yellow",
+      energy: input.energy ?? null,
       dueDate: input.dueDate ?? null,
       remindAt: input.remindAt ?? null,
+      leaveAt: input.leaveAt ?? null,
+      travelMinutes: input.travelMinutes ?? null,
+      guessMinutes: input.guessMinutes ?? null,
     })
     .returning();
 
@@ -117,10 +133,20 @@ export async function updateItem(
   listId: string,
   itemId: string,
   input: {
-    title: string;
-    tag: ItemTag;
+    title?: string;
+    tag?: ItemTag;
+    energy?: ItemEnergy | null;
     dueDate?: string | null;
     remindAt?: Date | null;
+    remindedAt?: Date | null;
+    leaveAt?: Date | null;
+    travelMinutes?: number | null;
+    guessMinutes?: number | null;
+    resumeNote?: string | null;
+    snoozedUntil?: Date | null;
+    shelvedUntil?: string | null;
+    todayDate?: string | null;
+    spentSeconds?: number;
   },
 ): Promise<ItemRow | null> {
   const existing = await findOwnedItem(userId, itemId, listId);
@@ -130,18 +156,49 @@ export async function updateItem(
     input.remindAt === undefined ? existing.item.remindAt : input.remindAt;
   const remindChanged =
     input.remindAt !== undefined && !datesEqual(existing.item.remindAt, input.remindAt);
-  const nextRemindedAt = remindChanged ? null : existing.item.remindedAt;
+  const nextRemindedAt = remindChanged
+    ? null
+    : input.remindedAt === undefined
+      ? existing.item.remindedAt
+      : input.remindedAt;
   const nextDueDate =
     input.dueDate === undefined ? existing.item.dueDate : input.dueDate;
+  const nextEnergy =
+    input.energy === undefined ? existing.item.energy : input.energy;
+  const nextLeaveAt =
+    input.leaveAt === undefined ? existing.item.leaveAt : input.leaveAt;
+  const nextTravelMinutes =
+    input.travelMinutes === undefined ? existing.item.travelMinutes : input.travelMinutes;
+  const nextGuessMinutes =
+    input.guessMinutes === undefined ? existing.item.guessMinutes : input.guessMinutes;
+  const nextResumeNote =
+    input.resumeNote === undefined ? existing.item.resumeNote : input.resumeNote;
+  const nextSnoozedUntil =
+    input.snoozedUntil === undefined ? existing.item.snoozedUntil : input.snoozedUntil;
+  const nextShelvedUntil =
+    input.shelvedUntil === undefined ? existing.item.shelvedUntil : input.shelvedUntil;
+  const nextTodayDate =
+    input.todayDate === undefined ? existing.item.todayDate : input.todayDate;
+  const nextSpentSeconds =
+    input.spentSeconds === undefined ? existing.item.spentSeconds : input.spentSeconds;
 
   const [row] = await db
     .update(items)
     .set({
-      title: input.title,
-      tag: input.tag,
+      title: input.title ?? existing.item.title,
+      tag: input.tag ?? existing.item.tag,
+      energy: nextEnergy,
       dueDate: nextDueDate,
       remindAt: nextRemindAt,
       remindedAt: nextRemindedAt,
+      leaveAt: nextLeaveAt,
+      travelMinutes: nextTravelMinutes,
+      guessMinutes: nextGuessMinutes,
+      resumeNote: nextResumeNote,
+      snoozedUntil: nextSnoozedUntil,
+      shelvedUntil: nextShelvedUntil,
+      todayDate: nextTodayDate,
+      spentSeconds: nextSpentSeconds,
     })
     .where(
       and(
@@ -237,6 +294,8 @@ export async function restoreItem(
 }
 
 export async function getFocusTasks(userId: string): Promise<FocusTask[]> {
+  const now = new Date();
+  const today = todayLocalDate(now);
   const rows = await db
     .select({
       id: items.id,
@@ -244,9 +303,13 @@ export async function getFocusTasks(userId: string): Promise<FocusTask[]> {
       listName: lists.name,
       title: items.title,
       tag: items.tag,
+      energy: items.energy,
       remindAt: items.remindAt,
       skippedAt: items.skippedAt,
       createdAt: items.createdAt,
+      shelvedUntil: items.shelvedUntil,
+      snoozedUntil: items.snoozedUntil,
+      todayDate: items.todayDate,
     })
     .from(items)
     .innerJoin(lists, eq(items.listId, lists.id))
@@ -259,7 +322,36 @@ export async function getFocusTasks(userId: string): Promise<FocusTask[]> {
       ),
     );
 
-  return sortFocusTasks(rows);
+  const filtered = rows.filter((row) => {
+    if (row.shelvedUntil && row.shelvedUntil > today) return false;
+    if (row.snoozedUntil && row.snoozedUntil > now) return false;
+    return true;
+  });
+
+  // Three for today: when set, focus only those.
+  const todayItems = filtered.filter((row) => row.todayDate === today);
+  const base = todayItems.length > 0 ? todayItems : filtered;
+
+  const mapped: FocusTask[] = [];
+  for (const row of base) {
+    const firstStep = await getFirstOpenStep(userId, row.id);
+    mapped.push({
+      id: row.id,
+      listId: row.listId,
+      listName: row.listName,
+      title: row.title,
+      tag: row.tag,
+      energy: row.energy ?? null,
+      remindAt: row.remindAt,
+      skippedAt: row.skippedAt,
+      createdAt: row.createdAt,
+      firstStep: firstStep
+        ? { id: firstStep.id, title: firstStep.title }
+        : null,
+    });
+  }
+
+  return sortFocusTasks(mapped);
 }
 
 export async function skipFocusTask(
@@ -290,6 +382,7 @@ export async function getDueReminders(
   userId: string,
   now: Date = new Date(),
 ): Promise<ReminderItem[]> {
+  const today = todayLocalDate(now);
   const rows = await db
     .select({
       id: items.id,
@@ -298,6 +391,10 @@ export async function getDueReminders(
       title: items.title,
       tag: items.tag,
       remindAt: items.remindAt,
+      leaveAt: items.leaveAt,
+      travelMinutes: items.travelMinutes,
+      shelvedUntil: items.shelvedUntil,
+      snoozedUntil: items.snoozedUntil,
     })
     .from(items)
     .innerJoin(lists, eq(items.listId, lists.id))
@@ -314,7 +411,22 @@ export async function getDueReminders(
     )
     .orderBy(asc(items.remindAt), asc(items.id));
 
-  return rows.filter((row): row is ReminderItem => row.remindAt !== null);
+  return rows
+    .filter((row) => {
+      if (row.shelvedUntil && row.shelvedUntil > today) return false;
+      if (row.snoozedUntil && row.snoozedUntil > now) return false;
+      return row.remindAt !== null;
+    })
+    .map((row) => ({
+      id: row.id,
+      listId: row.listId,
+      listName: row.listName,
+      title: row.title,
+      tag: row.tag,
+      remindAt: row.remindAt as Date,
+      leaveAt: row.leaveAt,
+      travelMinutes: row.travelMinutes,
+    }));
 }
 
 export async function markReminded(
@@ -333,4 +445,197 @@ export async function markReminded(
     .returning({ id: items.id });
 
   return Boolean(row);
+}
+
+export async function shelveItem(
+  userId: string,
+  listId: string,
+  itemId: string,
+  until: string,
+): Promise<ItemRow | null> {
+  return updateItem(userId, listId, itemId, { shelvedUntil: until });
+}
+
+export async function unshelveItem(
+  userId: string,
+  listId: string,
+  itemId: string,
+): Promise<ItemRow | null> {
+  return updateItem(userId, listId, itemId, { shelvedUntil: null });
+}
+
+export async function getShelvedItems(userId: string): Promise<ItemRow[]> {
+  const today = todayLocalDate();
+  const rows = await db
+    .select({ item: items })
+    .from(items)
+    .innerJoin(lists, eq(items.listId, lists.id))
+    .where(
+      and(
+        eq(lists.userId, userId),
+        isNull(lists.deletedAt),
+        isNull(items.deletedAt),
+        isNotNull(items.shelvedUntil),
+        // currently shelved
+      ),
+    );
+  return rows
+    .map((row) => row.item)
+    .filter((item) => (item.shelvedUntil ?? "") > today);
+}
+
+export async function setItemToday(
+  userId: string,
+  listId: string,
+  itemId: string,
+  date: string | null,
+): Promise<ItemRow | null> {
+  if (date) {
+    const today = todayLocalDate();
+    // Enforce max 3 per user per date.
+    const existing = await db
+      .select({ id: items.id })
+      .from(items)
+      .innerJoin(lists, eq(items.listId, lists.id))
+      .where(
+        and(
+          eq(lists.userId, userId),
+          isNull(lists.deletedAt),
+          isNull(items.deletedAt),
+          eq(items.todayDate, date),
+        ),
+      );
+    if (existing.length >= 3 && date === today) {
+      // allow if this item already counted
+      const [self] = await db
+        .select({ id: items.id })
+        .from(items)
+        .where(and(eq(items.id, itemId), eq(items.todayDate, date)))
+        .limit(1);
+      if (!self) return null;
+    }
+  }
+  return updateItem(userId, listId, itemId, { todayDate: date });
+}
+
+export async function clearItemToday(
+  userId: string,
+  listId: string,
+  itemId: string,
+): Promise<ItemRow | null> {
+  return updateItem(userId, listId, itemId, { todayDate: null });
+}
+
+export async function freshStart(
+  userId: string,
+  today: string = todayLocalDate(),
+): Promise<{ id: string; listId: string; dueDate: string | null }[]> {
+  const tomorrow = addDays(today, 1);
+  const rows = await db
+    .select({ item: items })
+    .from(items)
+    .innerJoin(lists, eq(items.listId, lists.id))
+    .where(
+      and(
+        eq(lists.userId, userId),
+        isNull(lists.deletedAt),
+        isNull(items.deletedAt),
+        isNotNull(items.dueDate),
+      ),
+    );
+  const pastDue = rows
+    .map((row) => row.item)
+    .filter((item) => item.dueDate !== null && item.dueDate < today && !item.done);
+  const result: { id: string; listId: string; dueDate: string | null }[] = [];
+  for (const item of pastDue) {
+    await db
+      .update(items)
+      .set({ shelvedUntil: tomorrow, dueDate: null })
+      .where(eq(items.id, item.id));
+    result.push({ id: item.id, listId: item.listId, dueDate: item.dueDate });
+  }
+  return result;
+}
+
+export async function restoreFreshStart(
+  userId: string,
+  itemsToRestore: { id: string; listId: string; dueDate: string | null }[],
+): Promise<void> {
+  for (const entry of itemsToRestore) {
+    await db
+      .update(items)
+      .set({ shelvedUntil: null, dueDate: entry.dueDate })
+      .where(eq(items.id, entry.id));
+  }
+}
+
+export async function pickForMe(
+  userId: string,
+  energy: "low" | "medium" | "high" | null,
+): Promise<FocusTask | null> {
+  const tasks = await getFocusTasks(userId);
+  const candidates = tasks.filter((task) => {
+    if (energy === null) return true;
+    return task.energy === null || task.energy === energy;
+  });
+  if (candidates.length === 0) return null;
+  const index = Math.floor(Math.random() * candidates.length);
+  return candidates[index];
+}
+
+export async function countCompletions(userId: string): Promise<number> {
+  const rows = await db.select().from(completions).where(eq(completions.userId, userId));
+  return rows.length;
+}
+
+export async function countCompletedToday(userId: string): Promise<number> {
+  const today = todayLocalDate();
+  const start = new Date(`${today}T00:00:00`);
+  const end = new Date(`${today}T23:59:59.999`);
+  const all = await db.select().from(completions).where(eq(completions.userId, userId));
+  return all.filter((row) => {
+    const completedAt = row.completedAt;
+    return completedAt >= start && completedAt <= end;
+  }).length;
+}
+
+export async function addSpentSeconds(
+  userId: string,
+  listId: string,
+  itemId: string,
+  seconds: number,
+): Promise<ItemRow | null> {
+  const existing = await findOwnedItem(userId, itemId, listId);
+  if (!existing) return null;
+  const next = (existing.item.spentSeconds ?? 0) + seconds;
+  return updateItem(userId, listId, itemId, { spentSeconds: next });
+}
+
+export async function setResumeNote(
+  userId: string,
+  listId: string,
+  itemId: string,
+  note: string | null,
+): Promise<ItemRow | null> {
+  return updateItem(userId, listId, itemId, { resumeNote: note });
+}
+
+export async function setSnooze(
+  userId: string,
+  listId: string,
+  itemId: string,
+  until: Date,
+): Promise<ItemRow | null> {
+  return updateItem(userId, listId, itemId, {
+    snoozedUntil: until,
+    remindAt: until,
+    remindedAt: null,
+  });
+}
+
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split("-").map(Number);
+  const next = new Date(y, m - 1, d + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
 }

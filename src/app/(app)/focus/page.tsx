@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import FocusActions from "@/components/FocusActions";
+import FocusStuckButton from "@/components/FocusStuckButton";
+import FiveMinuteTimer from "@/components/FiveMinuteTimer";
 import LocalTime from "@/components/LocalTime";
 import TagLabel from "@/components/TagLabel";
 import { getFocusTasks } from "@/server/data/items";
@@ -24,7 +26,12 @@ export default async function FocusPage() {
       {task ? (
         <div className={styles.focusCard}>
           <TagLabel tag={task.tag} />
-          <p className={styles.focusTask}>{task.title}</p>
+          <p className={styles.focusTask}>
+            {task.firstStep ? task.firstStep.title : task.title}
+          </p>
+          {task.firstStep && (
+            <p className={styles.focusMeta}>Tiny step from: {task.title}</p>
+          )}
           <p className={styles.focusMeta}>From {task.listName}</p>
           {task.remindAt && (
             <p className={styles.focusMeta}>
@@ -32,6 +39,10 @@ export default async function FocusPage() {
             </p>
           )}
           <FocusActions listId={task.listId} itemId={task.id} />
+          <div className={styles.buttonRow}>
+            <FocusStuckButton listId={task.listId} itemId={task.id} />
+          </div>
+          <FiveMinuteTimer />
         </div>
       ) : (
         <div className={styles.empty}>

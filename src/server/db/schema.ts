@@ -126,6 +126,7 @@ export const userSettings = pgTable("user_settings", {
   showPip: boolean("show_pip").notNull().default(true),
 });
 
+export type StepRow = typeof steps.$inferSelect;
 export type ListRow = typeof lists.$inferSelect;
 export type ItemRow = typeof items.$inferSelect;
 export type ItemTag = ItemRow["tag"];

@@ -19,6 +19,11 @@ export const tagSchema = z.enum(TAG_VALUES, {
   error: "Choose a valid tag: Urgent, Today or Later.",
 });
 
+export const energySchema = z
+  .enum(["low", "medium", "high"])
+  .nullable()
+  .optional();
+
 const idSchema = z
   .string()
   .refine(isUuid, "Not found");
@@ -71,6 +76,7 @@ export const createItemSchema = z.object({
   listId: idSchema,
   title: itemTitleSchema,
   tag: tagSchema.default("yellow"),
+  energy: energySchema,
   dueDate: dueDateSchema,
   remindAt: remindAtSchema,
 });
@@ -80,6 +86,7 @@ export const updateItemSchema = z.object({
   itemId: idSchema,
   title: itemTitleSchema,
   tag: tagSchema,
+  energy: energySchema,
   dueDate: dueDateSchema,
   remindAt: remindAtSchema,
 });
@@ -138,3 +145,27 @@ export function issuesToFieldErrors(
   }
   return fieldErrors;
 }
+
+export const stepTitleSchema = z
+  .string()
+  .trim()
+  .min(1, "Enter a step.")
+  .max(300, "Step must be 300 characters or fewer.");
+
+export const createStepSchema = z.object({
+  listId: idSchema,
+  itemId: idSchema,
+  title: stepTitleSchema,
+});
+
+export const updateStepSchema = z.object({
+  stepId: idSchema,
+  title: stepTitleSchema.optional(),
+  done: z.boolean().optional(),
+});
+
+export const deleteStepSchema = z.object({
+  stepId: idSchema,
+});
+
+export const energyFilterSchema = z.enum(["low", "medium", "high"]).optional();

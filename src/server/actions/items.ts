@@ -31,6 +31,7 @@ export async function createItemAction(input: {
   listId: string;
   title: string;
   tag?: string;
+  energy?: string | null;
   dueDate?: string | null;
   remindAt?: string | null;
 }): Promise<ActionResult<ItemDTO>> {
@@ -44,6 +45,7 @@ export async function createItemAction(input: {
     const item = await createItem(userId, parsed.data.listId, {
       title: parsed.data.title,
       tag: parsed.data.tag,
+      energy: (parsed.data.energy ?? null) as "low" | "medium" | "high" | null,
       dueDate: parsed.data.dueDate ?? null,
       remindAt: parsed.data.remindAt ?? null,
     });
@@ -60,6 +62,7 @@ export async function updateItemAction(input: {
   itemId: string;
   title: string;
   tag: string;
+  energy?: string | null;
   dueDate?: string | null;
   remindAt?: string | null;
 }): Promise<ActionResult<ItemDTO>> {
@@ -77,6 +80,7 @@ export async function updateItemAction(input: {
       {
         title: parsed.data.title,
         tag: parsed.data.tag,
+        energy: (parsed.data.energy ?? null) as "low" | "medium" | "high" | null,
         dueDate: parsed.data.dueDate,
         remindAt: parsed.data.remindAt,
       },

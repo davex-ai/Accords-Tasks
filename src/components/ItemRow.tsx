@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import DueLabel from "@/components/DueLabel";
 import ItemEditForm from "@/components/ItemEditForm";
+import StepsPanel from "@/components/StepsPanel";
+import RecordedReminderButton from "@/components/RecordedReminderButton";
 import LocalTime from "@/components/LocalTime";
 import TagLabel from "@/components/TagLabel";
 import { useUndo } from "@/components/UndoProvider";
@@ -12,6 +14,8 @@ import {
   restoreItemAction,
   setItemDoneAction,
 } from "@/server/actions/items";
+import { shelveItemAction } from "@/server/actions/shelf";
+import { setTodayAction, clearTodayAction } from "@/server/actions/today";
 import type { ItemDTO } from "@/lib/types";
 import styles from "@/styles/ui.module.css";
 
@@ -123,6 +127,12 @@ export default function ItemRow({
                 Reminder: <LocalTime date={item.remindAt} />
               </span>
             )}
+            {item.leaveAt && (
+              <span>
+                Leave by: <LocalTime date={item.leaveAt} />
+                {item.travelMinutes ? ` (travel ${item.travelMinutes} min)` : ""}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -143,6 +153,36 @@ export default function ItemRow({
         <button
           type="button"
           className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+          onClick={async () => {
+            const until = window.prompt("Shelve until (YYYY-MM-DD)?");
+            if (!until) return;
+            await shelveItemAction({ listId, itemId: item.id, until });
+            router.refresh();
+          }}
+        >
+          Shelve
+        </button>
+        <button
+          type="button"
+          className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+          onClick={async () => {
+            if (item.todayDate) {
+              await clearTodayAction({ listId, itemId: item.id });
+            } else {
+              await setTodayAction({
+                listId,
+                itemId: item.id,
+                date: new Date().toISOString().slice(0, 10),
+              });
+            }
+            router.refresh();
+          }}
+        >
+          {item.todayDate ? "Unpin today" : "Today"}
+        </button>
+        <button
+          type="button"
+          className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
           onClick={() => {
             setConfirmingDelete((value) => !value);
             setEditing(false);
@@ -156,12 +196,16 @@ export default function ItemRow({
       </div>
 
       {editing && (
-        <ItemEditForm
-          listId={listId}
-          item={item}
-          onCancel={() => setEditing(false)}
-          onSaved={() => setEditing(false)}
-        />
+        <>
+          <ItemEditForm
+            listId={listId}
+            item={item}
+            onCancel={() => setEditing(false)}
+            onSaved={() => setEditing(false)}
+          />
+          <StepsPanel listId={listId} itemId={item.id} />
+          <RecordedReminderButton itemId={item.id} />
+        </>
       )}
 
       {confirmingDelete && (

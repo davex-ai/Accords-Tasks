@@ -24,6 +24,9 @@ export default function ItemEditForm({
   const router = useRouter();
   const [title, setTitle] = useState(item.title);
   const [tag, setTag] = useState<ItemTag>(item.tag);
+  const [energy, setEnergy] = useState<"" | "low" | "medium" | "high">(
+    (item.energy as "" | "low" | "medium" | "high") ?? "",
+  );
   const [dueDate, setDueDate] = useState(item.dueDate ?? "");
   const [remindLocal, setRemindLocal] = useState(
     item.remindAt ? isoToLocalInput(item.remindAt) : "",
@@ -78,6 +81,7 @@ export default function ItemEditForm({
         itemId: item.id,
         title: parsedTitle.data,
         tag: parsedTag.data,
+        energy: energy || null,
         dueDate: trimmedDue || null,
         remindAt,
       });
@@ -148,6 +152,23 @@ export default function ItemEditForm({
               {fieldErrors.tag}
             </p>
           )}
+        </div>
+
+        <div className={`${styles.field} ${styles.fieldGrow}`}>
+          <label className={styles.label} htmlFor={`edit-energy-${item.id}`}>
+            Energy (optional)
+          </label>
+          <select
+            id={`edit-energy-${item.id}`}
+            className={styles.select}
+            value={energy}
+            onChange={(event) => setEnergy(event.target.value as "" | "low" | "medium" | "high")}
+          >
+            <option value="">Any</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
         </div>
 
         <div className={`${styles.field} ${styles.fieldGrow}`}>
