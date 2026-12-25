@@ -9,7 +9,7 @@ vi.mock("next/cache", () => ({
 
 beforeEach(async () => {
   await getDb().execute(
-    sql`TRUNCATE TABLE items, lists, "session", "account", "verification", "user", rate_limit RESTART IDENTITY CASCADE`,
+    sql`TRUNCATE TABLE completions, recordings, steps, user_settings, items, lists, "session", "account", "verification", "user", rate_limit RESTART IDENTITY CASCADE`,
   );
 });
 

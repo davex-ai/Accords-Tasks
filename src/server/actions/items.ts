@@ -4,12 +4,20 @@ import { getSessionUserId } from "@/server/session";
 import {
   createItem,
   deleteItem,
+  restoreItem,
   setItemDone,
   updateItem,
 } from "@/server/data/items";
 import {
+  clearCompletedItems,
+  restoreClearedItems,
+} from "@/server/data/lists";
+import {
+  clearCompletedSchema,
   createItemSchema,
   deleteItemSchema,
+  restoreClearedSchema,
+  restoreItemSchema,
   setItemDoneSchema,
   updateItemSchema,
 } from "@/lib/validation";
@@ -23,6 +31,7 @@ export async function createItemAction(input: {
   listId: string;
   title: string;
   tag?: string;
+  dueDate?: string | null;
   remindAt?: string | null;
 }): Promise<ActionResult<ItemDTO>> {
   const userId = await getSessionUserId();
@@ -35,6 +44,7 @@ export async function createItemAction(input: {
     const item = await createItem(userId, parsed.data.listId, {
       title: parsed.data.title,
       tag: parsed.data.tag,
+      dueDate: parsed.data.dueDate ?? null,
       remindAt: parsed.data.remindAt ?? null,
     });
     if (!item) return actionError("Not found");
@@ -50,6 +60,7 @@ export async function updateItemAction(input: {
   itemId: string;
   title: string;
   tag: string;
+  dueDate?: string | null;
   remindAt?: string | null;
 }): Promise<ActionResult<ItemDTO>> {
   const userId = await getSessionUserId();
@@ -66,6 +77,7 @@ export async function updateItemAction(input: {
       {
         title: parsed.data.title,
         tag: parsed.data.tag,
+        dueDate: parsed.data.dueDate,
         remindAt: parsed.data.remindAt,
       },
     );
@@ -97,6 +109,30 @@ export async function deleteItemAction(input: {
   }
 }
 
+export async function restoreItemAction(input: {
+  listId: string;
+  itemId: string;
+}): Promise<ActionResult<{ id: string }>> {
+  const userId = await getSessionUserId();
+  if (!userId) return actionError("Please sign in to continue.");
+
+  const parsed = restoreItemSchema.safeParse(input);
+  if (!parsed.success) return validationFailure(parsed.error);
+
+  try {
+    const restored = await restoreItem(
+      userId,
+      parsed.data.listId,
+      parsed.data.itemId,
+    );
+    if (!restored) return actionError("Not found");
+    revalidateListPaths(parsed.data.listId);
+    return { ok: true, data: { id: restored.id } };
+  } catch {
+    return actionError("Couldn't undo. Please try again.");
+  }
+}
+
 export async function setItemDoneAction(input: {
   listId: string;
   itemId: string;
@@ -120,5 +156,48 @@ export async function setItemDoneAction(input: {
     return { ok: true, data: { id: item.id, done: item.done } };
   } catch {
     return actionError("Couldn't save. Please try again.");
+  }
+}
+
+export async function clearCompletedAction(input: {
+  listId: string;
+}): Promise<ActionResult<{ ids: string[] }>> {
+  const userId = await getSessionUserId();
+  if (!userId) return actionError("Please sign in to continue.");
+
+  const parsed = clearCompletedSchema.safeParse(input);
+  if (!parsed.success) return validationFailure(parsed.error);
+
+  try {
+    const ids = await clearCompletedItems(userId, parsed.data.listId);
+    if (!ids) return actionError("Not found");
+    revalidateListPaths(parsed.data.listId);
+    return { ok: true, data: { ids } };
+  } catch {
+    return actionError("Couldn't clear completed tasks. Please try again.");
+  }
+}
+
+export async function restoreClearedAction(input: {
+  listId: string;
+  itemIds: string[];
+}): Promise<ActionResult<{ ids: string[] }>> {
+  const userId = await getSessionUserId();
+  if (!userId) return actionError("Please sign in to continue.");
+
+  const parsed = restoreClearedSchema.safeParse(input);
+  if (!parsed.success) return validationFailure(parsed.error);
+
+  try {
+    const ids = await restoreClearedItems(
+      userId,
+      parsed.data.listId,
+      parsed.data.itemIds,
+    );
+    if (!ids || ids.length === 0) return actionError("Not found");
+    revalidateListPaths(parsed.data.listId);
+    return { ok: true, data: { ids } };
+  } catch {
+    return actionError("Couldn't undo. Please try again.");
   }
 }

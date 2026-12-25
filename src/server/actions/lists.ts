@@ -1,11 +1,17 @@
 "use server";
 
 import { getSessionUserId } from "@/server/session";
-import { createList, deleteList, renameList } from "@/server/data/lists";
+import {
+  createList,
+  deleteList,
+  renameList,
+  restoreList,
+} from "@/server/data/lists";
 import {
   createListSchema,
   deleteListSchema,
   renameListSchema,
+  restoreListSchema,
 } from "@/lib/validation";
 import { actionError, type ActionResult } from "@/lib/action-result";
 import { toListDTO } from "@/lib/serialize";
@@ -66,5 +72,24 @@ export async function deleteListAction(input: {
     return { ok: true, data: { id: parsed.data.listId } };
   } catch {
     return actionError("Couldn't delete. Please try again.");
+  }
+}
+
+export async function restoreListAction(input: {
+  listId: string;
+}): Promise<ActionResult<{ id: string }>> {
+  const userId = await getSessionUserId();
+  if (!userId) return actionError("Please sign in to continue.");
+
+  const parsed = restoreListSchema.safeParse(input);
+  if (!parsed.success) return validationFailure(parsed.error);
+
+  try {
+    const restored = await restoreList(userId, parsed.data.listId);
+    if (!restored) return actionError("Not found");
+    revalidateListsPaths();
+    return { ok: true, data: { id: parsed.data.listId } };
+  } catch {
+    return actionError("Couldn't undo. Please try again.");
   }
 }

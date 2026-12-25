@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TAG_VALUES } from "./tags";
 import { isUuid } from "./ids";
+import { isValidDateString } from "./dates";
 
 export const listNameSchema = z
   .string()
@@ -39,6 +40,16 @@ export const remindAtSchema = remindAtInputSchema
     "Enter a valid reminder time.",
   );
 
+const dueDateInputSchema = z.union([
+  z
+    .string()
+    .trim()
+    .refine(isValidDateString, "Enter a valid due date."),
+  z.null(),
+]);
+
+export const dueDateSchema = dueDateInputSchema.optional();
+
 export const createListSchema = z.object({
   name: listNameSchema,
 });
@@ -52,10 +63,15 @@ export const deleteListSchema = z.object({
   listId: idSchema,
 });
 
+export const restoreListSchema = z.object({
+  listId: idSchema,
+});
+
 export const createItemSchema = z.object({
   listId: idSchema,
   title: itemTitleSchema,
   tag: tagSchema.default("yellow"),
+  dueDate: dueDateSchema,
   remindAt: remindAtSchema,
 });
 
@@ -64,12 +80,27 @@ export const updateItemSchema = z.object({
   itemId: idSchema,
   title: itemTitleSchema,
   tag: tagSchema,
+  dueDate: dueDateSchema,
   remindAt: remindAtSchema,
 });
 
 export const deleteItemSchema = z.object({
   listId: idSchema,
   itemId: idSchema,
+});
+
+export const restoreItemSchema = z.object({
+  listId: idSchema,
+  itemId: idSchema,
+});
+
+export const clearCompletedSchema = z.object({
+  listId: idSchema,
+});
+
+export const restoreClearedSchema = z.object({
+  listId: idSchema,
+  itemIds: z.array(idSchema).min(1, "Not found").max(500, "Too many tasks to restore."),
 });
 
 export const setItemDoneSchema = z.object({
@@ -85,6 +116,14 @@ export const focusItemSchema = z.object({
 
 export const acknowledgeReminderSchema = z.object({
   itemId: idSchema,
+});
+
+export const themeSchema = z.enum(["system", "light", "dark"], {
+  error: "Choose a valid theme.",
+});
+
+export const setThemeSchema = z.object({
+  theme: themeSchema,
 });
 
 export function issuesToFieldErrors(

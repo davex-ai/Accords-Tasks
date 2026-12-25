@@ -1,6 +1,12 @@
 import { and, asc, eq, isNotNull, isNull, lte } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { items, lists, type ItemRow, type ItemTag } from "@/server/db/schema";
+import {
+  completions,
+  items,
+  lists,
+  type ItemRow,
+  type ItemTag,
+} from "@/server/db/schema";
 import { isUuid } from "@/lib/ids";
 import { sortFocusTasks } from "@/lib/task-order";
 
@@ -24,13 +30,32 @@ export type FocusTask = {
   createdAt: Date;
 };
 
-async function findOwnedItem(userId: string, itemId: string, listId?: string) {
+type OwnedItemOptions = {
+  includeDeleted?: boolean;
+  onlyDeleted?: boolean;
+};
+
+async function findOwnedItem(
+  userId: string,
+  itemId: string,
+  listId?: string,
+  options: OwnedItemOptions = {},
+) {
   if (!isUuid(itemId)) return null;
   if (listId !== undefined && !isUuid(listId)) return null;
 
-  const conditions = [eq(items.id, itemId), eq(lists.userId, userId)];
+  const conditions = [
+    eq(items.id, itemId),
+    eq(lists.userId, userId),
+    isNull(lists.deletedAt),
+  ];
   if (listId !== undefined) {
     conditions.push(eq(items.listId, listId));
+  }
+  if (options.onlyDeleted) {
+    conditions.push(isNotNull(items.deletedAt));
+  } else if (!options.includeDeleted) {
+    conditions.push(isNull(items.deletedAt));
   }
 
   const [row] = await db
@@ -48,7 +73,9 @@ async function ownsList(userId: string, listId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: lists.id })
     .from(lists)
-    .where(and(eq(lists.id, listId), eq(lists.userId, userId)))
+    .where(
+      and(eq(lists.id, listId), eq(lists.userId, userId), isNull(lists.deletedAt)),
+    )
     .limit(1);
   return Boolean(row);
 }
@@ -62,7 +89,12 @@ function datesEqual(a: Date | null, b: Date | null): boolean {
 export async function createItem(
   userId: string,
   listId: string,
-  input: { title: string; tag?: ItemTag; remindAt?: Date | null },
+  input: {
+    title: string;
+    tag?: ItemTag;
+    dueDate?: string | null;
+    remindAt?: Date | null;
+  },
 ): Promise<ItemRow | null> {
   if (!(await ownsList(userId, listId))) return null;
 
@@ -72,6 +104,7 @@ export async function createItem(
       listId,
       title: input.title,
       tag: input.tag ?? "yellow",
+      dueDate: input.dueDate ?? null,
       remindAt: input.remindAt ?? null,
     })
     .returning();
@@ -83,7 +116,12 @@ export async function updateItem(
   userId: string,
   listId: string,
   itemId: string,
-  input: { title: string; tag: ItemTag; remindAt?: Date | null },
+  input: {
+    title: string;
+    tag: ItemTag;
+    dueDate?: string | null;
+    remindAt?: Date | null;
+  },
 ): Promise<ItemRow | null> {
   const existing = await findOwnedItem(userId, itemId, listId);
   if (!existing) return null;
@@ -93,16 +131,25 @@ export async function updateItem(
   const remindChanged =
     input.remindAt !== undefined && !datesEqual(existing.item.remindAt, input.remindAt);
   const nextRemindedAt = remindChanged ? null : existing.item.remindedAt;
+  const nextDueDate =
+    input.dueDate === undefined ? existing.item.dueDate : input.dueDate;
 
   const [row] = await db
     .update(items)
     .set({
       title: input.title,
       tag: input.tag,
+      dueDate: nextDueDate,
       remindAt: nextRemindAt,
       remindedAt: nextRemindedAt,
     })
-    .where(and(eq(items.id, itemId), eq(items.listId, listId)))
+    .where(
+      and(
+        eq(items.id, itemId),
+        eq(items.listId, listId),
+        isNull(items.deletedAt),
+      ),
+    )
     .returning();
 
   return row ?? null;
@@ -113,17 +160,38 @@ export async function setItemDone(
   listId: string,
   itemId: string,
   done: boolean,
+  now: Date = new Date(),
 ): Promise<ItemRow | null> {
   const existing = await findOwnedItem(userId, itemId, listId);
   if (!existing) return null;
 
-  const [row] = await db
-    .update(items)
-    .set({ done })
-    .where(and(eq(items.id, itemId), eq(items.listId, listId)))
-    .returning();
+  if (existing.item.done === done) {
+    return existing.item;
+  }
 
-  return row ?? null;
+  const row = await db.transaction(async (tx) => {
+    const [updated] = await tx
+      .update(items)
+      .set({ done, doneAt: done ? now : null })
+      .where(
+        and(
+          eq(items.id, itemId),
+          eq(items.listId, listId),
+          isNull(items.deletedAt),
+        ),
+      )
+      .returning();
+
+    if (done) {
+      await tx.insert(completions).values({ userId, itemId, completedAt: now });
+    } else {
+      await tx.delete(completions).where(eq(completions.itemId, itemId));
+    }
+
+    return updated ?? null;
+  });
+
+  return row;
 }
 
 export async function deleteItem(
@@ -135,11 +203,37 @@ export async function deleteItem(
   if (!existing) return false;
 
   const [row] = await db
-    .delete(items)
-    .where(and(eq(items.id, itemId), eq(items.listId, listId)))
+    .update(items)
+    .set({ deletedAt: new Date() })
+    .where(
+      and(
+        eq(items.id, itemId),
+        eq(items.listId, listId),
+        isNull(items.deletedAt),
+      ),
+    )
     .returning({ id: items.id });
 
   return Boolean(row);
+}
+
+export async function restoreItem(
+  userId: string,
+  listId: string,
+  itemId: string,
+): Promise<ItemRow | null> {
+  const existing = await findOwnedItem(userId, itemId, listId, {
+    onlyDeleted: true,
+  });
+  if (!existing) return null;
+
+  const [row] = await db
+    .update(items)
+    .set({ deletedAt: null })
+    .where(and(eq(items.id, itemId), eq(items.listId, listId)))
+    .returning();
+
+  return row ?? null;
 }
 
 export async function getFocusTasks(userId: string): Promise<FocusTask[]> {
@@ -156,7 +250,14 @@ export async function getFocusTasks(userId: string): Promise<FocusTask[]> {
     })
     .from(items)
     .innerJoin(lists, eq(items.listId, lists.id))
-    .where(and(eq(lists.userId, userId), eq(items.done, false)));
+    .where(
+      and(
+        eq(lists.userId, userId),
+        eq(items.done, false),
+        isNull(lists.deletedAt),
+        isNull(items.deletedAt),
+      ),
+    );
 
   return sortFocusTasks(rows);
 }
@@ -173,7 +274,13 @@ export async function skipFocusTask(
   const [row] = await db
     .update(items)
     .set({ skippedAt: now })
-    .where(and(eq(items.id, itemId), eq(items.listId, listId)))
+    .where(
+      and(
+        eq(items.id, itemId),
+        eq(items.listId, listId),
+        isNull(items.deletedAt),
+      ),
+    )
     .returning();
 
   return row ?? null;
@@ -198,6 +305,8 @@ export async function getDueReminders(
       and(
         eq(lists.userId, userId),
         eq(items.done, false),
+        isNull(lists.deletedAt),
+        isNull(items.deletedAt),
         isNotNull(items.remindAt),
         lte(items.remindAt, now),
         isNull(items.remindedAt),

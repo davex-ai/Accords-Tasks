@@ -23,6 +23,7 @@ export function toItemDTO(item: ItemRow): ItemDTO {
     title: item.title,
     done: item.done,
     tag: item.tag,
+    dueDate: item.dueDate ?? null,
     remindAt: item.remindAt ? item.remindAt.toISOString() : null,
     remindedAt: item.remindedAt ? item.remindedAt.toISOString() : null,
     skippedAt: item.skippedAt ? item.skippedAt.toISOString() : null,

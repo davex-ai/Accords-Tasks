@@ -13,13 +13,18 @@ import {
   createListAction,
   deleteListAction,
   renameListAction,
+  restoreListAction,
 } from "@/server/actions/lists";
 import {
+  clearCompletedAction,
   createItemAction,
   deleteItemAction,
+  restoreClearedAction,
+  restoreItemAction,
   setItemDoneAction,
   updateItemAction,
 } from "@/server/actions/items";
+import { setThemeAction } from "@/server/actions/settings";
 import {
   completeFocusTaskAction,
   skipFocusTaskAction,
@@ -39,6 +44,10 @@ const signedOutActions = [
     call: () => renameListAction({ listId: unknownId, name: "x" }),
   },
   { name: "deleteListAction", call: () => deleteListAction({ listId: unknownId }) },
+  {
+    name: "restoreListAction",
+    call: () => restoreListAction({ listId: unknownId }),
+  },
   {
     name: "createItemAction",
     call: () =>
@@ -60,10 +69,25 @@ const signedOutActions = [
     call: () => deleteItemAction({ listId: unknownId, itemId: unknownId }),
   },
   {
+    name: "restoreItemAction",
+    call: () =>
+      restoreItemAction({ listId: unknownId, itemId: unknownId }),
+  },
+  {
+    name: "clearCompletedAction",
+    call: () => clearCompletedAction({ listId: unknownId }),
+  },
+  {
+    name: "restoreClearedAction",
+    call: () =>
+      restoreClearedAction({ listId: unknownId, itemIds: [unknownId] }),
+  },
+  {
     name: "setItemDoneAction",
     call: () =>
       setItemDoneAction({ listId: unknownId, itemId: unknownId, done: true }),
   },
+  { name: "setThemeAction", call: () => setThemeAction({ theme: "dark" }) },
   {
     name: "completeFocusTaskAction",
     call: () =>
@@ -234,6 +258,10 @@ describe("server actions", () => {
       await createItemAction({ listId, title: "Injected", tag: "green", remindAt: null }),
       await updateItemAction({ listId, itemId, title: "Stolen", tag: "green", remindAt: null }),
       await deleteItemAction({ listId, itemId }),
+      await restoreItemAction({ listId, itemId }),
+      await clearCompletedAction({ listId }),
+      await restoreClearedAction({ listId, itemIds: [itemId] }),
+      await restoreListAction({ listId }),
       await setItemDoneAction({ listId, itemId, done: true }),
       await completeFocusTaskAction({ listId, itemId }),
       await skipFocusTaskAction({ listId, itemId }),

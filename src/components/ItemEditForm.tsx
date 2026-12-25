@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { updateItemAction } from "@/server/actions/items";
+import { isValidDateString } from "@/lib/dates";
 import { isoToLocalInput, localInputToIso } from "@/lib/reminders";
 import { TAG_OPTIONS, type ItemTag } from "@/lib/tags";
 import type { ItemDTO } from "@/lib/types";
@@ -23,6 +24,7 @@ export default function ItemEditForm({
   const router = useRouter();
   const [title, setTitle] = useState(item.title);
   const [tag, setTag] = useState<ItemTag>(item.tag);
+  const [dueDate, setDueDate] = useState(item.dueDate ?? "");
   const [remindLocal, setRemindLocal] = useState(
     item.remindAt ? isoToLocalInput(item.remindAt) : "",
   );
@@ -39,13 +41,19 @@ export default function ItemEditForm({
     const parsedTag = tagSchema.safeParse(tag);
     let remindAt: string | null = null;
     let remindError: string | null = null;
+    let dueError: string | null = null;
+
+    const trimmedDue = dueDate.trim();
+    if (trimmedDue && !isValidDateString(trimmedDue)) {
+      dueError = "Enter a valid due date.";
+    }
 
     if (remindLocal.trim()) {
       remindAt = localInputToIso(remindLocal);
       if (!remindAt) remindError = "Enter a valid reminder time.";
     }
 
-    if (!parsedTitle.success || !parsedTag.success || remindError) {
+    if (!parsedTitle.success || !parsedTag.success || remindError || dueError) {
       const errors: Record<string, string> = {};
       if (!parsedTitle.success) {
         errors.title =
@@ -55,6 +63,7 @@ export default function ItemEditForm({
         errors.tag =
           parsedTag.error.issues[0]?.message ?? "Choose a valid tag.";
       }
+      if (dueError) errors.dueDate = dueError;
       if (remindError) errors.remindAt = remindError;
       setFieldErrors(errors);
       return;
@@ -69,6 +78,7 @@ export default function ItemEditForm({
         itemId: item.id,
         title: parsedTitle.data,
         tag: parsedTag.data,
+        dueDate: trimmedDue || null,
         remindAt,
       });
       if (!result.ok) {
@@ -141,6 +151,29 @@ export default function ItemEditForm({
         </div>
 
         <div className={`${styles.field} ${styles.fieldGrow}`}>
+          <label className={styles.label} htmlFor={`edit-due-${item.id}`}>
+            Due date (optional)
+          </label>
+          <input
+            id={`edit-due-${item.id}`}
+            name="dueDate"
+            type="date"
+            className={styles.input}
+            value={dueDate}
+            onChange={(event) => setDueDate(event.target.value)}
+            aria-invalid={Boolean(fieldErrors.dueDate)}
+            aria-describedby={
+              fieldErrors.dueDate ? `edit-due-${item.id}-error` : undefined
+            }
+          />
+          {fieldErrors.dueDate && (
+            <p id={`edit-due-${item.id}-error`} className={styles.fieldError}>
+              {fieldErrors.dueDate}
+            </p>
+          )}
+        </div>
+
+        <div className={`${styles.field} ${styles.fieldGrow}`}>
           <label className={styles.label} htmlFor={`edit-remind-${item.id}`}>
             Reminder (optional)
           </label>
@@ -157,10 +190,7 @@ export default function ItemEditForm({
             }
           />
           {fieldErrors.remindAt && (
-            <p
-              id={`edit-remind-${item.id}-error`}
-              className={styles.fieldError}
-            >
+            <p id={`edit-remind-${item.id}-error`} className={styles.fieldError}>
               {fieldErrors.remindAt}
             </p>
           )}

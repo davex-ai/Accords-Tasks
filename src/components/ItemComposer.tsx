@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import VoiceButton from "@/components/VoiceButton";
 import { createItemAction } from "@/server/actions/items";
+import { isValidDateString } from "@/lib/dates";
 import { localInputToIso } from "@/lib/reminders";
 import { TAG_OPTIONS, type ItemTag } from "@/lib/tags";
 import { itemTitleSchema, tagSchema } from "@/lib/validation";
@@ -13,6 +14,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [tag, setTag] = useState<ItemTag>("yellow");
+  const [dueDate, setDueDate] = useState("");
   const [remindLocal, setRemindLocal] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -27,13 +29,19 @@ export default function ItemComposer({ listId }: { listId: string }) {
     const parsedTag = tagSchema.safeParse(tag);
     let remindAt: string | null = null;
     let remindError: string | null = null;
+    let dueError: string | null = null;
+
+    const trimmedDue = dueDate.trim();
+    if (trimmedDue && !isValidDateString(trimmedDue)) {
+      dueError = "Enter a valid due date.";
+    }
 
     if (remindLocal.trim()) {
       remindAt = localInputToIso(remindLocal);
       if (!remindAt) remindError = "Enter a valid reminder time.";
     }
 
-    if (!parsedTitle.success || !parsedTag.success || remindError) {
+    if (!parsedTitle.success || !parsedTag.success || remindError || dueError) {
       const errors: Record<string, string> = {};
       if (!parsedTitle.success) {
         errors.title =
@@ -43,6 +51,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
         errors.tag =
           parsedTag.error.issues[0]?.message ?? "Choose a valid tag.";
       }
+      if (dueError) errors.dueDate = dueError;
       if (remindError) errors.remindAt = remindError;
       setFieldErrors(errors);
       return;
@@ -56,6 +65,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
         listId,
         title: parsedTitle.data,
         tag: parsedTag.data,
+        dueDate: trimmedDue || null,
         remindAt,
       });
       if (!result.ok) {
@@ -65,6 +75,7 @@ export default function ItemComposer({ listId }: { listId: string }) {
       }
       setTitle("");
       setTag("yellow");
+      setDueDate("");
       setRemindLocal("");
       router.refresh();
     } catch {
@@ -131,6 +142,32 @@ export default function ItemComposer({ listId }: { listId: string }) {
           {fieldErrors.tag && (
             <p id={`new-item-tag-${listId}-error`} className={styles.fieldError}>
               {fieldErrors.tag}
+            </p>
+          )}
+        </div>
+
+        <div className={`${styles.field} ${styles.fieldGrow}`}>
+          <label className={styles.label} htmlFor={`new-item-due-${listId}`}>
+            Due date (optional)
+          </label>
+          <input
+            id={`new-item-due-${listId}`}
+            name="dueDate"
+            type="date"
+            className={styles.input}
+            value={dueDate}
+            onChange={(event) => setDueDate(event.target.value)}
+            aria-invalid={Boolean(fieldErrors.dueDate)}
+            aria-describedby={
+              fieldErrors.dueDate ? `new-item-due-${listId}-error` : undefined
+            }
+          />
+          {fieldErrors.dueDate && (
+            <p
+              id={`new-item-due-${listId}-error`}
+              className={styles.fieldError}
+            >
+              {fieldErrors.dueDate}
             </p>
           )}
         </div>

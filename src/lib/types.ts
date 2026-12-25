@@ -1,5 +1,7 @@
 import type { ItemTag } from "./tags";
 
+export type ThemePreference = "system" | "light" | "dark";
+
 export type ListDTO = {
   id: string;
   name: string;
@@ -13,6 +15,7 @@ export type ItemDTO = {
   title: string;
   done: boolean;
   tag: ItemTag;
+  dueDate: string | null;
   remindAt: string | null;
   remindedAt: string | null;
   skippedAt: string | null;

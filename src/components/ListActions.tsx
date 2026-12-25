@@ -2,7 +2,12 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { deleteListAction, renameListAction } from "@/server/actions/lists";
+import { useUndo } from "@/components/UndoProvider";
+import {
+  deleteListAction,
+  renameListAction,
+  restoreListAction,
+} from "@/server/actions/lists";
 import { listNameSchema } from "@/lib/validation";
 import styles from "@/styles/ui.module.css";
 
@@ -14,6 +19,7 @@ export default function ListActions({
   name: string;
 }) {
   const router = useRouter();
+  const { showUndo } = useUndo();
   const [mode, setMode] = useState<"rename" | "delete" | null>(null);
   const [renameName, setRenameName] = useState(name);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -75,6 +81,7 @@ export default function ListActions({
         return;
       }
       setMode(null);
+      showUndo("List deleted", () => restoreListAction({ listId }));
       router.refresh();
     } catch {
       setError("Couldn't delete. Please try again.");
@@ -148,7 +155,7 @@ export default function ListActions({
     return (
       <div className={styles.stackSmall}>
         <p className={styles.muted}>
-          Delete “{name}” and all its tasks? This can&apos;t be undone.
+          Delete “{name}” and all its tasks? You can undo this for 10 seconds.
         </p>
         <div className={styles.buttonRow}>
           <button

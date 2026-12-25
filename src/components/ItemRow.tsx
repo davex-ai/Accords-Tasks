@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import DueLabel from "@/components/DueLabel";
 import ItemEditForm from "@/components/ItemEditForm";
 import LocalTime from "@/components/LocalTime";
 import TagLabel from "@/components/TagLabel";
-import { deleteItemAction, setItemDoneAction } from "@/server/actions/items";
+import { useUndo } from "@/components/UndoProvider";
+import {
+  deleteItemAction,
+  restoreItemAction,
+  setItemDoneAction,
+} from "@/server/actions/items";
 import type { ItemDTO } from "@/lib/types";
 import styles from "@/styles/ui.module.css";
 
@@ -19,6 +25,7 @@ export default function ItemRow({
   item: ItemDTO;
 }) {
   const router = useRouter();
+  const { showUndo } = useUndo();
   const [editing, setEditing] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [pending, setPending] = useState<"toggle" | "delete" | null>(null);
@@ -41,6 +48,11 @@ export default function ItemRow({
         return;
       }
       setFailedAction(null);
+      if (nextDone) {
+        showUndo("Task marked done", () =>
+          setItemDoneAction({ listId, itemId: item.id, done: false }),
+        );
+      }
       router.refresh();
     } catch {
       setError("Couldn't save. Please try again.");
@@ -62,6 +74,9 @@ export default function ItemRow({
       }
       setFailedAction(null);
       setConfirmingDelete(false);
+      showUndo("Task deleted", () =>
+        restoreItemAction({ listId, itemId: item.id }),
+      );
       router.refresh();
     } catch {
       setError("Couldn't delete. Please try again.");
@@ -102,6 +117,7 @@ export default function ItemRow({
           </p>
           <div className={styles.itemMeta}>
             <TagLabel tag={item.tag} />
+            <DueLabel dueDate={item.dueDate} done={item.done} />
             {item.remindAt && (
               <span>
                 Reminder: <LocalTime date={item.remindAt} />
@@ -151,7 +167,7 @@ export default function ItemRow({
       {confirmingDelete && (
         <div className={styles.editForm}>
           <p className={styles.muted}>
-            Delete “{item.title}”? This can&apos;t be undone.
+            Delete “{item.title}”? You can undo this for 10 seconds.
           </p>
           <div className={styles.buttonRow}>
             <button

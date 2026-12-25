@@ -11,7 +11,14 @@ CalmDo is a calm, ADHD-friendly to-do web app with user accounts. It has lists, 
 - **Voice add:** browser speech recognition (`en-NG`) puts words into the task input for review and never auto-saves. The button is hidden when speech recognition is unsupported.
 - **Reminders:** while the app is open, it checks every 5 seconds across all lists, shows a pop-up, tries to speak the task, then sets `reminded_at`. Missed reminders are shown on the next visit. Changing `remind_at` clears `reminded_at`. Times are stored in UTC and displayed in local time. Reminders are open-task only, and the pop-up works even if speech is blocked.
 - **Design:** off-white background, dark text, one dark blue for buttons, red/yellow/green reserved for tags. 18px base text, at least 44px touch targets, visible focus outlines, labelled controls, loading/empty/error states, and retry-friendly forms that keep typed text on failure.
-- **Tests:** ownership, signed-out actions, validation, cascade deletion, focus ordering, reminder state, and action flows.
+- **Forgiving basics (upgrade batch 1):**
+  - **Undo:** Done, Delete, Clear completed and list delete offer a 10-second **Undo** using soft delete. Undo pauses while focused, is announced, and shows a retry if it fails. List delete still asks for confirmation.
+  - **Filters:** All, Open and Done on each list. The open count ignores the filter.
+  - **Clear completed:** clears done tasks in the current list, with undo.
+  - **Due dates:** optional due date on tasks. Past-due open tasks show an icon and “Past due” in a gentle neutral style (no red).
+  - **Dark mode:** System, Light or Dark in the header, saved per user. Tags and controls have dark-mode contrast.
+  - **Accessibility:** keyboard actions, labelled controls, focus trap and focus return in the reminder dialog, announced undo and errors, and reduced-motion support.
+- **Tests:** ownership, signed-out actions, validation, soft delete and undo, two-account batch 1 actions, focus ordering, reminder state, theme isolation, and action flows.
 
 ## Honest limitations
 
@@ -105,6 +112,8 @@ Useful scripts:
 
 Better Auth owns its tables (`user`, `session`, `account`, `verification`, `rate_limit`) and they were generated with the Better Auth CLI. CalmDo adds `lists` and `items` in `src/server/db/schema.ts`; `items.list_id` and `lists.user_id` cascade on delete, and both `lists.user_id` and `items.list_id` are indexed.
 
+The upgrades migration (`drizzle/0001_upgrades_data_model.sql`) is additive and keeps existing data. It adds soft-delete, done-time and future-feature columns on `items` and `lists`, plus `steps`, `completions`, `recordings` and `user_settings`. It backfills `done_at` from `created_at` for items that were already done and does not count them as done today. Deleted lists and items, and items inside deleted lists, are hidden from all queries, counts and reminders. Batch 1 uses soft delete, due dates, `done_at`/`completions` bookkeeping and `user_settings.theme`; the other columns and tables are ready for the later batches.
+
 Apply migrations to production as a deliberate step **before** releasing code that depends on them:
 
 ```bash
@@ -136,4 +145,6 @@ CI (`.github/workflows/ci.yml`) runs migrations, lint, typecheck, tests and buil
 - Browser speech recognition availability and accuracy vary by browser and may require microphone permission and network access.
 - Browser speech synthesis can be blocked until the user interacts with the page; the reminder pop-up still appears.
 - The seed script does not change the password of an already-existing seed account. Delete or update that user if you rotate `SEED_PASSWORD` after the first seed.
-- No dark mode, drag-to-reorder, sharing, password reset or list filters (stretch goals not included).
+- Upgrade batches 2 to 7 are not built yet and are not shown in the interface: Google sign-in, tiny steps, timers, energy match, body double, Three for today, shelf, fresh start, brain dump, shrink circle, guess vs. actual, leave-by reminders, snooze, resume notes, recorded reminders, leaving-home checklist, garden and Pip. The database columns and tables for them exist but the UI does not expose them.
+- Dark mode follows the server-saved theme; before hydration on a very slow connection the page uses the last server theme, which is set in the server HTML.
+- Drag-to-reorder, sharing and password reset are not included.

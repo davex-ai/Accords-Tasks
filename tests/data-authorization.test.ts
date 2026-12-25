@@ -91,9 +91,12 @@ describe("ownership and data rules", () => {
 
     expect(await deleteList(user.id, list.id)).toBe(true);
     expect(await getListWithItems(user.id, list.id)).toBeNull();
+    expect(await getLists(user.id)).toEqual([]);
 
+    // Soft delete keeps rows for undo, but every item is marked deleted.
     const leftover = await db.select().from(items).where(eq(items.listId, list.id));
-    expect(leftover).toHaveLength(0);
+    expect(leftover).toHaveLength(2);
+    expect(leftover.every((item) => item.deletedAt !== null)).toBe(true);
   });
 
   it("moves done items to the bottom and counts only open items", async () => {

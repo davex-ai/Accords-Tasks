@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useUndo } from "@/components/UndoProvider";
 import {
   completeFocusTaskAction,
   skipFocusTaskAction,
 } from "@/server/actions/focus";
+import { setItemDoneAction } from "@/server/actions/items";
 import styles from "@/styles/ui.module.css";
 
 export default function FocusActions({
@@ -16,6 +18,7 @@ export default function FocusActions({
   itemId: string;
 }) {
   const router = useRouter();
+  const { showUndo } = useUndo();
   const [pending, setPending] = useState<"done" | "skip" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [failedKind, setFailedKind] = useState<"done" | "skip" | null>(null);
@@ -35,6 +38,11 @@ export default function FocusActions({
         return;
       }
       setFailedKind(null);
+      if (kind === "done") {
+        showUndo("Task marked done", () =>
+          setItemDoneAction({ listId, itemId, done: false }),
+        );
+      }
       router.refresh();
     } catch {
       setError("Couldn't save. Please try again.");
