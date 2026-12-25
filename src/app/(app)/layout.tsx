@@ -32,6 +32,21 @@ export default async function AppLayout({
             <Link href="/focus" className={styles.navLink}>
               Focus
             </Link>
+            <Link href="/pick" className={styles.navLink}>
+              Pick
+            </Link>
+            <Link href="/shelf" className={styles.navLink}>
+              Shelf
+            </Link>
+            <Link href="/brain-dump" className={styles.navLink}>
+              Brain dump
+            </Link>
+            <Link href="/checklist" className={styles.navLink}>
+              Checklist
+            </Link>
+            <Link href="/body-double" className={styles.navLink}>
+              Body double
+            </Link>
             <Link href="/account" className={styles.navLink}>
               Account
             </Link>

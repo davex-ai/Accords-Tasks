@@ -35,3 +35,41 @@ export async function setUserTheme(
 
   return theme;
 }
+
+export async function getUserSettings(userId: string) {
+  const [row] = await db
+    .select()
+    .from(userSettings)
+    .where(eq(userSettings.userId, userId))
+    .limit(1);
+  if (!row) {
+    await db.insert(userSettings).values({ userId });
+    const [created] = await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1);
+    return created!;
+  }
+  return row;
+}
+
+export async function setShowGarden(userId: string, value: boolean): Promise<void> {
+  await db
+    .insert(userSettings)
+    .values({ userId, showGarden: value })
+    .onConflictDoUpdate({
+      target: userSettings.userId,
+      set: { showGarden: value },
+    });
+}
+
+export async function setShowPip(userId: string, value: boolean): Promise<void> {
+  await db
+    .insert(userSettings)
+    .values({ userId, showPip: value })
+    .onConflictDoUpdate({
+      target: userSettings.userId,
+      set: { showPip: value },
+    });
+}
