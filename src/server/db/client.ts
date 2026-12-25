@@ -11,6 +11,26 @@ type DbState = {
 
 const globalForDb = globalThis as unknown as { __calmdoDb?: DbState };
 
+export function validateDatabaseUrl(raw: string): string {
+  const withoutQuery = raw.split("?")[0];
+  const atCount = (withoutQuery.match(/@/g) ?? []).length;
+  if (atCount !== 1) {
+    throw new Error(
+      "DATABASE_URL is malformed. The password probably has unencoded special characters. Percent-encode the password in the URL (for example, @ becomes %40, / becomes %2F and & becomes %26).",
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("DATABASE_URL is not a valid URL.");
+  }
+  if (!parsed.hostname) {
+    throw new Error("DATABASE_URL has no host name.");
+  }
+  return raw;
+}
+
 function resolveConnectionString(): string {
   const isTest = process.env.VITEST === "true" || process.env.NODE_ENV === "test";
   const url = isTest ? process.env.TEST_DATABASE_URL : process.env.DATABASE_URL;
@@ -21,7 +41,7 @@ function resolveConnectionString(): string {
         : "DATABASE_URL is not set.",
     );
   }
-  return url;
+  return validateDatabaseUrl(url);
 }
 
 function getState(): DbState {
