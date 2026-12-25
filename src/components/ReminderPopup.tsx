@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { acknowledgeReminderAction } from "@/server/actions/reminders";
+import { snoozeAction, snoozeUntilTomorrowAction } from "@/server/actions/snooze";
 import { formatLocalDateTime } from "@/lib/reminders";
 import type { DueReminderDTO } from "@/lib/types";
 import { speakText } from "@/lib/voice";
@@ -145,6 +146,36 @@ export default function ReminderPopup({
             disabled={acking}
           >
             Got it
+          </button>
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            onClick={async () => {
+              await snoozeAction({ listId: reminder.listId, itemId: reminder.id, minutes: 10 });
+              onDismiss();
+            }}
+          >
+            Snooze 10 min
+          </button>
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            onClick={async () => {
+              await snoozeAction({ listId: reminder.listId, itemId: reminder.id, minutes: 60 });
+              onDismiss();
+            }}
+          >
+            Snooze 1 hour
+          </button>
+          <button
+            type="button"
+            className={styles.buttonSecondary}
+            onClick={async () => {
+              await snoozeUntilTomorrowAction({ listId: reminder.listId, itemId: reminder.id });
+              onDismiss();
+            }}
+          >
+            Tomorrow 9:00
           </button>
         </div>
       </div>
