@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { items, lists } from "@/server/db/schema";
 import { isUuid } from "@/lib/ids";
+import { todayLocalDate } from "@/lib/dates";
 
 export type ListSummary = {
   id: string;
@@ -11,6 +12,7 @@ export type ListSummary = {
 };
 
 export async function getLists(userId: string): Promise<ListSummary[]> {
+  const today = todayLocalDate();
   const rows = await db
     .select({
       id: lists.id,
@@ -25,6 +27,7 @@ export async function getLists(userId: string): Promise<ListSummary[]> {
         eq(items.listId, lists.id),
         eq(items.done, false),
         isNull(items.deletedAt),
+        or(isNull(items.shelvedUntil), lte(items.shelvedUntil, today)),
       ),
     )
     .where(and(eq(lists.userId, userId), isNull(lists.deletedAt)))
@@ -56,10 +59,17 @@ export async function getListWithItems(userId: string, listId: string) {
 
   if (!list) return null;
 
+  const today = todayLocalDate();
   const listItems = await db
     .select()
     .from(items)
-    .where(and(eq(items.listId, listId), isNull(items.deletedAt)))
+    .where(
+      and(
+        eq(items.listId, listId),
+        isNull(items.deletedAt),
+        or(isNull(items.shelvedUntil), lte(items.shelvedUntil, today)),
+      ),
+    )
     .orderBy(asc(items.done), asc(items.createdAt), asc(items.id));
 
   const openCount = listItems.filter((item) => !item.done).length;
@@ -70,10 +80,14 @@ export async function getListWithItems(userId: string, listId: string) {
   };
 }
 
-export async function createList(userId: string, name: string): Promise<ListSummary | null> {
+export async function createList(
+  userId: string,
+  name: string,
+  kind: "normal" | "inbox" | "checklist" = "normal",
+): Promise<ListSummary | null> {
   const [row] = await db
     .insert(lists)
-    .values({ userId, name })
+    .values({ userId, name, kind })
     .returning({
       id: lists.id,
       name: lists.name,
@@ -82,6 +96,30 @@ export async function createList(userId: string, name: string): Promise<ListSumm
 
   if (!row) return null;
   return { ...row, openCount: 0 };
+}
+
+export async function getOrCreateInbox(userId: string): Promise<ListSummary | null> {
+  const [existing] = await db
+    .select({ id: lists.id, name: lists.name, createdAt: lists.createdAt })
+    .from(lists)
+    .where(and(eq(lists.userId, userId), eq(lists.kind, "inbox"), isNull(lists.deletedAt)))
+    .limit(1);
+  if (existing) {
+    return { ...existing, openCount: 0 };
+  }
+  return createList(userId, "Inbox", "inbox");
+}
+
+export async function getOrCreateChecklist(userId: string): Promise<ListSummary | null> {
+  const [existing] = await db
+    .select({ id: lists.id, name: lists.name, createdAt: lists.createdAt })
+    .from(lists)
+    .where(and(eq(lists.userId, userId), eq(lists.kind, "checklist"), isNull(lists.deletedAt)))
+    .limit(1);
+  if (existing) {
+    return { ...existing, openCount: 0 };
+  }
+  return createList(userId, "Leaving home", "checklist");
 }
 
 export async function renameList(

@@ -19,7 +19,10 @@ import type { ListDTO } from "@/lib/types";
 import { revalidateListsPaths } from "./revalidate";
 import { validationFailure } from "./helpers";
 
-export async function createListAction(input: { name: string }): Promise<ActionResult<ListDTO>> {
+export async function createListAction(input: {
+  name: string;
+  kind?: "normal" | "inbox" | "checklist";
+}): Promise<ActionResult<ListDTO>> {
   const userId = await getSessionUserId();
   if (!userId) return actionError("Please sign in to continue.");
 
@@ -27,7 +30,7 @@ export async function createListAction(input: { name: string }): Promise<ActionR
   if (!parsed.success) return validationFailure(parsed.error);
 
   try {
-    const list = await createList(userId, parsed.data.name);
+    const list = await createList(userId, parsed.data.name, input.kind ?? "normal");
     if (!list) return actionError("Couldn't save. Please try again.");
     revalidateListsPaths();
     return { ok: true, data: toListDTO(list) };

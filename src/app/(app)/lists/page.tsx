@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import CreateListForm from "@/components/CreateListForm";
+import FreshStartButton from "@/components/FreshStartButton";
 import ListActions from "@/components/ListActions";
 import { getLists } from "@/server/data/lists";
+import { countCompletions } from "@/server/data/items";
 import { getSessionUserId } from "@/server/session";
 import styles from "@/styles/ui.module.css";
 
@@ -11,6 +13,7 @@ export default async function ListsPage() {
   if (!userId) redirect("/login");
 
   const allLists = await getLists(userId);
+  const plants = await countCompletions(userId);
 
   return (
     <section className={styles.stack}>
@@ -22,6 +25,8 @@ export default async function ListsPage() {
       </div>
 
       <CreateListForm />
+      <FreshStartButton />
+      <p className={styles.muted}>Garden: {plants} plant{plants === 1 ? "" : "s"}</p>
 
       {allLists.length === 0 ? (
         <div className={styles.empty}>
