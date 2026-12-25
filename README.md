@@ -18,7 +18,8 @@ CalmDo is a calm, ADHD-friendly to-do web app with user accounts. It has lists, 
   - **Due dates:** optional due date on tasks. Past-due open tasks show an icon and “Past due” in a gentle neutral style (no red).
   - **Dark mode:** System, Light or Dark in the header, saved per user. Tags and controls have dark-mode contrast.
   - **Accessibility:** keyboard actions, labelled controls, focus trap and focus return in the reminder dialog, announced undo and errors, and reduced-motion support.
-- **Tests:** ownership, signed-out actions, validation, soft delete and undo, two-account batch 1 actions, focus ordering, reminder state, theme isolation, and action flows.
+- **Google sign-in (upgrade batch 2):** "Continue with Google" on the log-in and sign-up screens, plus "Connect Google" on the new Account page for signed-in users. Email and password still work. Automatic account linking by matching email is disabled because existing emails are not verified; a Google sign-in that matches a password email is rejected with a clear message. Google buttons are hidden when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are not set.
+- **Tests:** ownership, signed-out actions, validation, soft delete and undo, two-account batch 1 actions, focus ordering, reminder state, theme isolation, Google provider config, new/returning/cancelled/existing-email Google flows, and action flows.
 
 ## Honest limitations
 
@@ -57,7 +58,16 @@ Prerequisites: Node.js 22+, PostgreSQL (local or a Neon connection string), npm.
    BETTER_AUTH_URL=http://localhost:3000
    SEED_EMAIL=judge@example.com
    SEED_PASSWORD=<at least 8 characters>
+   GOOGLE_CLIENT_ID=<optional Google OAuth client ID>
+   GOOGLE_CLIENT_SECRET=<optional Google OAuth client secret>
    ```
+
+   Google sign-in is optional for local work. Leave `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` empty to hide the Google buttons. To use it, create a Google OAuth web client in Google Cloud Console and add these Authorized redirect URIs:
+
+   - `http://localhost:3000/api/auth/callback/google`
+   - `https://<your-production-domain>/api/auth/callback/google`
+
+   Set `BETTER_AUTH_URL` to the matching origin (`http://localhost:3000` locally, the public HTTPS URL in production) so the callback URI matches.
 
    `DATABASE_URL` is your development database. `TEST_DATABASE_URL` is a separate test database; tests only ever use `TEST_DATABASE_URL`. Do not commit `.env*` files (only `.env.example` is tracked).
 
@@ -145,6 +155,7 @@ CI (`.github/workflows/ci.yml`) runs migrations, lint, typecheck, tests and buil
 - Browser speech recognition availability and accuracy vary by browser and may require microphone permission and network access.
 - Browser speech synthesis can be blocked until the user interacts with the page; the reminder pop-up still appears.
 - The seed script does not change the password of an already-existing seed account. Delete or update that user if you rotate `SEED_PASSWORD` after the first seed.
-- Upgrade batches 2 to 7 are not built yet and are not shown in the interface: Google sign-in, tiny steps, timers, energy match, body double, Three for today, shelf, fresh start, brain dump, shrink circle, guess vs. actual, leave-by reminders, snooze, resume notes, recorded reminders, leaving-home checklist, garden and Pip. The database columns and tables for them exist but the UI does not expose them.
+- Google sign-in needs a Google OAuth client and the two env vars above. Without them the Google buttons are hidden. Existing email accounts are not linked automatically; users must log in with their password and choose Connect Google.
+- Upgrade batches 3 to 7 are not built yet and are not shown in the interface: tiny steps, timers, energy match, body double, Three for today, shelf, fresh start, brain dump, shrink circle, guess vs. actual, leave-by reminders, snooze, resume notes, recorded reminders, leaving-home checklist, garden and Pip. The database columns and tables for them exist but the UI does not expose them.
 - Dark mode follows the server-saved theme; before hydration on a very slow connection the page uses the last server theme, which is set in the server HTML.
 - Drag-to-reorder, sharing and password reset are not included.

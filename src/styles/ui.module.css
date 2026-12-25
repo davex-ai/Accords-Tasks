@@ -488,6 +488,12 @@
   text-align: center;
 }
 
+.authDivider {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+
 .focusCard {
   display: flex;
   flex-direction: column;

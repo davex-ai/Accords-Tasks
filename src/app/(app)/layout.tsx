@@ -31,6 +31,9 @@ export default async function AppLayout({
             <Link href="/focus" className={styles.navLink}>
               Focus
             </Link>
+            <Link href="/account" className={styles.navLink}>
+              Account
+            </Link>
             <ThemeSelect theme={theme} />
             <LogoutButton />
           </nav>

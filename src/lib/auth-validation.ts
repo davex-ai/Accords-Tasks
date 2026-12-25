@@ -41,6 +41,10 @@ export function getAuthErrorMessage(error: unknown, mode: "login" | "signup"): s
     return "Too many attempts. Please wait a moment and try again.";
   }
 
+  if (code.includes("PROVIDER_NOT_CONFIGURED")) {
+    return "Google sign-in is not available right now. Use your email and password.";
+  }
+
   if (
     code.includes("EXIST") ||
     message.includes("already exists") ||
@@ -64,6 +68,38 @@ export function getAuthErrorMessage(error: unknown, mode: "login" | "signup"): s
   }
 
   return "Something went wrong. Please try again.";
+}
+
+export type OAuthErrorContext = "signin" | "link";
+
+export function getOAuthErrorMessage(
+  code: string | null | undefined,
+  context: OAuthErrorContext,
+): string | null {
+  if (!code) return null;
+  const normalized = code.toLowerCase();
+
+  if (normalized === "access_denied" || normalized === "cancelled") {
+    return context === "link"
+      ? "Google connection was cancelled. You can try again."
+      : "Google sign-in was cancelled. You can try again, or use your email and password.";
+  }
+
+  if (normalized === "account_not_linked") {
+    return "This email already has a CalmDo password account. Log in with your email and password, then choose Connect Google.";
+  }
+
+  if (normalized === "email_does_not_match") {
+    return "That Google account uses a different email. Use the Google account with the same email as your CalmDo account.";
+  }
+
+  if (normalized === "account_already_linked_to_different_user") {
+    return "That Google account is already connected to another CalmDo account.";
+  }
+
+  return context === "link"
+    ? "Google could not be connected. Please try again."
+    : "Google sign-in did not work. Please try again.";
 }
 
 export function nameFromEmail(email: string): string {
