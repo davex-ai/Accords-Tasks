@@ -806,3 +806,28 @@
   margin: 0;
   font-weight: 600;
 }
+
+/* Storybook theme */
+.brand { font-family: Fraunces, Georgia, serif; font-size: 1.6rem; }
+.card, .listCard, .focusCard, .authCard, .popup, .empty, .undoToast {
+  background: var(--surface); border: 2px solid var(--border);
+  border-radius: 26px; box-shadow: 5px 6px 0 var(--shadow);
+}
+.itemRow { background: var(--surface); border: 2px solid var(--border); border-radius: 20px; box-shadow: 3px 4px 0 var(--shadow); }
+.itemList { display: grid; gap: 14px; }
+.listCard:nth-child(3n + 2), .listGrid > :nth-child(3n + 2) .listCard { background: var(--surface-soft); }
+.button, .buttonSecondary { border-radius: 999px; border: 2px solid var(--border); font-weight: 800; box-shadow: 2px 3px 0 var(--shadow); transition: transform 0.15s; }
+.button:hover:not(:disabled), .buttonSecondary:hover:not(:disabled) { transform: translateY(-2px); }
+.button:active:not(:disabled), .buttonSecondary:active:not(:disabled) { transform: translate(2px, 3px); box-shadow: none; }
+.filterLink { border-radius: 999px; }
+.checkbox { width: 28px; height: 28px; accent-color: var(--accent); }
+.focusCard { padding: 40px 24px; text-align: center; }
+.focusTask { font-family: Fraunces, Georgia, serif; font-size: 2.2rem; }
+.pipCorner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 40px 0 16px; }
+.pipButton, .pipToggle { background: none; border: 0; cursor: pointer; min-width: 44px; min-height: 44px; }
+.pipButton:hover svg { transform: rotate(-6deg); }
+.pipButton svg { transition: transform 0.2s; }
+.pipBubble { margin: 0; padding: 8px 16px; background: var(--surface); border: 2px solid var(--border); border-radius: 20px 20px 20px 4px; }
+.pipToggle { color: var(--muted); text-decoration: underline; font-size: 0.8rem; }
+.pipCarry { display: inline-flex; align-items: center; animation: crawl 2.5s ease-out both; }
+@keyframes crawl { from { transform: translateX(-60px); opacity: 0; } to { transform: none; opacity: 1; } }

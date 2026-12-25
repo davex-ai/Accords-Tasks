@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import LogoutButton from "@/components/LogoutButton";
 import ReminderWatcher from "@/components/ReminderWatcher";
+import Pip from "@/components/Pip";
 import ThemeSelect from "@/components/ThemeSelect";
 import UndoProvider from "@/components/UndoProvider";
 import { getSessionUserId } from "@/server/session";
@@ -39,6 +40,7 @@ export default async function AppLayout({
           </nav>
         </header>
         <main>{children}</main>
+        <Pip />
         <ReminderWatcher />
       </div>
     </UndoProvider>
