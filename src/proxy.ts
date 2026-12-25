@@ -10,11 +10,12 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const isAuthPage = pathname === "/login" || pathname === "/signup";
 
+  // Only redirect signed-out visitors to /login. Never redirect away from the
+  // auth pages based on the cookie alone: the cookie may be stale (for example
+  // after the session was removed from the database), which would loop between
+  // /login and /lists. The auth pages check the real session themselves.
   if (!sessionCookie && !isAuthPage) {
     return NextResponse.redirect(new URL("/login", request.url));
-  }
-  if (sessionCookie && isAuthPage) {
-    return NextResponse.redirect(new URL("/lists", request.url));
   }
   return NextResponse.next();
 }

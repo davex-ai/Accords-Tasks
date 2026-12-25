@@ -17,30 +17,38 @@ export default function ReminderPopup({
   reminder: DueReminderDTO;
   onDismiss: () => void;
 }) {
-  const [acking, setAcking] = useState(true);
+  const [acking, setAcking] = useState(false);
   const [ackError, setAckError] = useState<string | null>(null);
+  const [acked, setAcked] = useState(false);
   const dismissRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
+
+  // A reminder is only marked delivered when the user acknowledges it. That
+  // way a pop-up that renders in a background tab is not treated as delivered,
+  // and it shows again as a missed reminder on the next visit.
+  async function acknowledge() {
+    if (acked) return true;
+    setAcking(true);
+    setAckError(null);
+    try {
+      const result = await acknowledgeReminderAction({ itemId: reminder.id });
+      if (!result.ok) {
+        setAckError(result.error);
+        return false;
+      }
+      setAcked(true);
+      return true;
+    } catch {
+      setAckError("Couldn't save. Please try again.");
+      return false;
+    } finally {
+      setAcking(false);
+    }
+  }
 
   useEffect(() => {
     speakText(`Reminder: ${reminder.title}. From ${reminder.listName}.`);
     dismissRef.current?.focus();
-
-    let cancelled = false;
-    acknowledgeReminderAction({ itemId: reminder.id })
-      .then((result) => {
-        if (!cancelled && !result.ok) setAckError(result.error);
-      })
-      .catch(() => {
-        if (!cancelled) setAckError("Couldn't save. Please try again.");
-      })
-      .finally(() => {
-        if (!cancelled) setAcking(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [reminder.id, reminder.title, reminder.listName]);
 
   // Trap focus inside the dialog and return focus when the dialog closes.
@@ -80,19 +88,15 @@ export default function ReminderPopup({
   }, []);
 
   async function retryAck() {
-    setAcking(true);
-    setAckError(null);
-    try {
-      const result = await acknowledgeReminderAction({ itemId: reminder.id });
-      if (!result.ok) {
-        setAckError(result.error);
-        return;
-      }
-    } catch {
-      setAckError("Couldn't save. Please try again.");
-    } finally {
-      setAcking(false);
+    await acknowledge();
+  }
+
+  async function handleDismiss() {
+    if (!acked) {
+      const ok = await acknowledge();
+      if (!ok) return;
     }
+    onDismiss();
   }
 
   return (
@@ -137,7 +141,8 @@ export default function ReminderPopup({
             ref={dismissRef}
             type="button"
             className={styles.button}
-            onClick={onDismiss}
+            onClick={() => void handleDismiss()}
+            disabled={acking}
           >
             Got it
           </button>

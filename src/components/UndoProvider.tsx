@@ -16,8 +16,11 @@ import styles from "@/styles/ui.module.css";
 const UNDO_DURATION_MS = 10_000;
 
 type UndoOffer = {
+  id: number;
   message: string;
   action: () => Promise<ActionResult<unknown>>;
+  error: string | null;
+  pending: boolean;
 };
 
 type UndoContextValue = {
@@ -39,50 +42,79 @@ export function useUndo(): UndoContextValue {
 
 export default function UndoProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [offer, setOffer] = useState<UndoOffer | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [offers, setOffers] = useState<UndoOffer[]>([]);
+  const nextId = useRef(1);
   const toastRef = useRef<HTMLDivElement>(null);
+  const remainingRef = useRef<Map<number, number>>(new Map());
+  const pausedRef = useRef(false);
+  const lastTickRef = useRef(0);
 
   const showUndo = useCallback(
     (message: string, action: () => Promise<ActionResult<unknown>>) => {
-      setError(null);
-      setPending(false);
-      setOffer({ message, action });
+      const id = nextId.current++;
+      remainingRef.current.set(id, UNDO_DURATION_MS);
+      setOffers((previous) => [
+        ...previous,
+        { id, message, action, error: null, pending: false },
+      ]);
     },
     [],
   );
 
-  // Auto-dismiss after 10 seconds. Pause while focus is inside the toast so
-  // keyboard users never lose the Undo button while it is focused.
   useEffect(() => {
-    if (!offer || error) return;
+    const ids = new Set(offers.map((offer) => offer.id));
+    for (const id of [...remainingRef.current.keys()]) {
+      if (!ids.has(id)) remainingRef.current.delete(id);
+    }
+    for (const offer of offers) {
+      if (!remainingRef.current.has(offer.id)) {
+        remainingRef.current.set(offer.id, UNDO_DURATION_MS);
+      }
+    }
+  }, [offers]);
+
+  useEffect(() => {
+    if (offers.length === 0) return;
     const node = toastRef.current;
     if (!node) return;
 
-    let remaining = UNDO_DURATION_MS;
-    let startedAt = Date.now();
-    let timer: number | null = window.setTimeout(() => {
-      timer = null;
-      setOffer(null);
-    }, remaining);
+    lastTickRef.current = Date.now();
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      const elapsed = now - lastTickRef.current;
+      lastTickRef.current = now;
+
+      if (!pausedRef.current) {
+        const expired: number[] = [];
+        for (const [id, remaining] of remainingRef.current) {
+          const next = remaining - elapsed;
+          if (next <= 0) {
+            expired.push(id);
+            remainingRef.current.delete(id);
+          } else {
+            remainingRef.current.set(id, next);
+          }
+        }
+        if (expired.length > 0) {
+          setOffers((previous) =>
+            previous.filter(
+              (offer) =>
+                !expired.includes(offer.id) ||
+                offer.pending ||
+                offer.error !== null,
+            ),
+          );
+        }
+      }
+    }, 200);
 
     function pause() {
-      if (timer === null) return;
-      window.clearTimeout(timer);
-      timer = null;
-      remaining = Math.max(1000, remaining - (Date.now() - startedAt));
+      pausedRef.current = true;
     }
-
     function resume() {
-      if (timer !== null) return;
-      startedAt = Date.now();
-      timer = window.setTimeout(() => {
-        timer = null;
-        setOffer(null);
-      }, remaining);
+      pausedRef.current = false;
+      lastTickRef.current = Date.now();
     }
-
     function onFocusOut(event: FocusEvent) {
       const next = event.relatedTarget;
       if (next instanceof Node && node?.contains(next)) return;
@@ -93,84 +125,105 @@ export default function UndoProvider({ children }: { children: React.ReactNode }
     node.addEventListener("focusout", onFocusOut);
 
     return () => {
-      if (timer !== null) window.clearTimeout(timer);
+      window.clearInterval(interval);
       node.removeEventListener("focusin", pause);
       node.removeEventListener("focusout", onFocusOut);
     };
-  }, [offer, error]);
+  }, [offers.length]);
 
-  const dismiss = useCallback(() => {
-    setOffer(null);
-    setError(null);
-    setPending(false);
-  }, []);
-
-  const runUndo = useCallback(async () => {
-    if (!offer || pending) return;
-    setPending(true);
-    setError(null);
-    try {
-      const result = await offer.action();
-      if (!result.ok) {
-        setError(result.error);
-        return;
+  const runUndo = useCallback(
+    async (id: number) => {
+      const offer = offers.find((item) => item.id === id);
+      if (!offer || offer.pending) return;
+      setOffers((previous) =>
+        previous.map((item) =>
+          item.id === id ? { ...item, pending: true, error: null } : item,
+        ),
+      );
+      try {
+        const result = await offer.action();
+        if (!result.ok) {
+          setOffers((previous) =>
+            previous.map((item) =>
+              item.id === id
+                ? { ...item, pending: false, error: result.error }
+                : item,
+            ),
+          );
+          return;
+        }
+        remainingRef.current.delete(id);
+        setOffers((previous) => previous.filter((item) => item.id !== id));
+        router.refresh();
+      } catch {
+        setOffers((previous) =>
+          previous.map((item) =>
+            item.id === id
+              ? { ...item, pending: false, error: "Couldn't undo. Please try again." }
+              : item,
+          ),
+        );
       }
-      setOffer(null);
-      router.refresh();
-    } catch {
-      setError("Couldn't undo. Please try again.");
-    } finally {
-      setPending(false);
-    }
-  }, [offer, pending, router]);
+    },
+    [offers, router],
+  );
+
+  const dismiss = useCallback((id: number) => {
+    remainingRef.current.delete(id);
+    setOffers((previous) => previous.filter((item) => item.id !== id));
+  }, []);
 
   const contextValue = useMemo(() => ({ showUndo }), [showUndo]);
 
   return (
     <UndoContext.Provider value={contextValue}>
       {children}
-      {offer && (
+      {offers.length > 0 && (
         <div
           ref={toastRef}
           className={styles.undoToast}
           role="status"
           aria-live="polite"
         >
-          {error ? (
-            <div role="alert" className={styles.undoError}>
-              <p>{error}</p>
-              <div className={styles.buttonRow}>
-                <button
-                  type="button"
-                  className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
-                  onClick={() => void runUndo()}
-                  disabled={pending}
-                >
-                  Try again
-                </button>
-                <button
-                  type="button"
-                  className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
-                  onClick={dismiss}
-                  disabled={pending}
-                >
-                  Dismiss
-                </button>
-              </div>
+          {offers.map((offer) => (
+            <div key={offer.id} className={styles.undoRow}>
+              {offer.error ? (
+                <div role="alert" className={styles.undoError}>
+                  <p>{offer.error}</p>
+                  <div className={styles.buttonRow}>
+                    <button
+                      type="button"
+                      className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                      onClick={() => void runUndo(offer.id)}
+                      disabled={offer.pending}
+                    >
+                      Try again
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                      onClick={() => dismiss(offer.id)}
+                      disabled={offer.pending}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className={styles.undoMessage}>{offer.message}</p>
+                  <button
+                    type="button"
+                    className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                    onClick={() => void runUndo(offer.id)}
+                    disabled={offer.pending}
+                  >
+                    {offer.pending ? "Undoing…" : "Undo"}
+                  </button>
+                </>
+              )}
             </div>
-          ) : (
-            <>
-              <p className={styles.undoMessage}>{offer.message}</p>
-              <button
-                type="button"
-                className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
-                onClick={() => void runUndo()}
-                disabled={pending}
-              >
-                {pending ? "Undoing…" : "Undo"}
-              </button>
-            </>
-          )}
+          ))}
         </div>
       )}
     </UndoContext.Provider>
