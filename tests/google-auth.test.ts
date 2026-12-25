@@ -138,6 +138,29 @@ describe("Google sign-in", () => {
     expect(redirect.searchParams.get("error")).toBe("access_denied");
   });
 
+  it("accepts a sign-in start from the trusted production origin", async () => {
+    const auth = createAuth({
+      ...testEnv,
+      VERCEL_PROJECT_PRODUCTION_URL: "accords-tasks.vercel.app",
+    });
+    const start = await auth.handler(
+      new Request("https://accords-tasks.vercel.app/api/auth/sign-in/social", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://accords-tasks.vercel.app",
+        },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/lists",
+          errorCallbackURL: "/login",
+          disableRedirect: true,
+        }),
+      }),
+    );
+    expect(start.status).toBe(200);
+  });
+
   it("shows clear messages for Google errors", () => {
     expect(getOAuthErrorMessage("account_not_linked", "signin")).toMatch(
       /already has a CalmDo password account/i,

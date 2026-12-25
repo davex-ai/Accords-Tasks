@@ -10,8 +10,50 @@ export function isGoogleEnabled(env: AuthEnv = process.env): boolean {
   return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
 }
 
+function toOrigin(value: string | undefined): string | null {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    try {
+      return new URL(`https://${trimmed}`).origin;
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Picks the public origin for auth links and the list of origins that may
+ * call the auth API. An origin that is not in this list fails with
+ * "Invalid origin" (the CSRF check from Better Auth).
+ */
+export function resolveAuthOrigins(env: AuthEnv = process.env): {
+  baseURL: string;
+  trustedOrigins: string[];
+} {
+  const configured = toOrigin(env.BETTER_AUTH_URL);
+  const vercelUrl =
+    toOrigin(env.VERCEL_PROJECT_PRODUCTION_URL) ?? toOrigin(env.VERCEL_URL);
+  const baseURL = configured ?? vercelUrl ?? "http://localhost:3000";
+  const extra = (env.BETTER_AUTH_TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .map((value) => toOrigin(value))
+    .filter((value): value is string => Boolean(value));
+  const trustedOrigins = Array.from(
+    new Set(
+      [baseURL, vercelUrl, ...extra].filter(
+        (value): value is string => Boolean(value),
+      ),
+    ),
+  );
+  return { baseURL, trustedOrigins };
+}
+
 export function createAuth(env: AuthEnv = process.env) {
   const secret = env.BETTER_AUTH_SECRET;
+  const { baseURL, trustedOrigins } = resolveAuthOrigins(env);
   const googleClientId = env.GOOGLE_CLIENT_ID;
   const googleClientSecret = env.GOOGLE_CLIENT_SECRET;
   const google =
@@ -28,7 +70,8 @@ export function createAuth(env: AuthEnv = process.env) {
       : {};
 
   return betterAuth({
-    baseURL: env.BETTER_AUTH_URL ?? "http://localhost:3000",
+    baseURL,
+    trustedOrigins,
     ...(secret ? { secret } : {}),
     database: drizzleAdapter(db, {
       provider: "pg",

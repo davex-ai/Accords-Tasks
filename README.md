@@ -143,7 +143,7 @@ DATABASE_URL="<production url>" npm run db:migrate
 
 1. Create a Neon project (or a Supabase project) with separate dev, test and production databases/branches.
 2. Create a Vercel project linked to the GitHub repository.
-3. Add the environment variables from `.env.example` in Vercel, with the production Postgres URL as `DATABASE_URL` and the public HTTPS URL as `BETTER_AUTH_URL`. If the database password contains special characters (`@`, `/`, `&`, `#`, `:`, `%`), percent-encode them in the URL (for example `@` becomes `%40`, `/` becomes `%2F`, `&` becomes `%26`). A raw `@` in the password makes the app connect to a wrong host and fail with `ENOTFOUND`.
+3. Add the environment variables from `.env.example` in Vercel, with the production Postgres URL as `DATABASE_URL` and the public HTTPS URL as `BETTER_AUTH_URL` (for example `https://accords-tasks.vercel.app`). If `BETTER_AUTH_URL` is missing, the app uses the Vercel production URL when it is present, or `http://localhost:3000` elsewhere. If sign-in fails with `Invalid origin: <url>` in the Vercel logs, add that origin to `BETTER_AUTH_TRUSTED_ORIGINS` (comma-separated list of origins) or set `BETTER_AUTH_URL` to it. If the database password contains special characters (`@`, `/`, `&`, `#`, `:`, `%`), percent-encode them in the URL (for example `@` becomes `%40`, `/` becomes `%2F`, `&` becomes `%26`). A raw `@` in the password makes the app connect to a wrong host and fail with `ENOTFOUND`.
 4. Run `DATABASE_URL="<production url>" npm run db:migrate` against production before deploying the code that needs the schema.
 5. Deploy, then run the seed locally against production if the judges' account should exist there (`DATABASE_URL="<production url>" npm run db:seed`).
 
